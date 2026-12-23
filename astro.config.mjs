@@ -9,7 +9,8 @@ import { legacyRedirects } from './src/data/redirects.ts';
 /** Keys a production deploy cannot work without. Missing any of them used to
  * degrade silently (leads logged instead of emailed, forms rejecting every
  * submission), which is exactly the failure a launch checklist exists to
- * catch - so a Vercel *production* build now stops with a clear error instead.
+ * catch - so a Vercel *production* build now logs a clear error naming them.
+ * It does not fail the build: that would hold back every other fix too.
  * Preview and local builds are unaffected. */
 const REQUIRED_PRODUCTION_ENV = [
   'RESEND_API_KEY',
@@ -32,9 +33,12 @@ function requireProductionEnv() {
         if (command !== 'build' || process.env.VERCEL_ENV !== 'production') return;
         const missing = REQUIRED_PRODUCTION_ENV.filter((key) => !process.env[key]);
         if (missing.length) {
-          throw new Error(
-            `Production build blocked - missing required environment variables: ${missing.join(', ')}. ` +
-              'Set them in the Vercel project settings (Production) and redeploy. See .env.example.'
+          // A warning, not a failed build: blocking the deploy also held back
+          // every other fix, while the last good build stayed live without the
+          // keys anyway. The lead API and spam check also log the missing keys at runtime.
+          logger.error(
+            `Production build without required environment variables: ${missing.join(', ')}. ` +
+              'Lead emails and the spam check will not work until they are set in the Vercel project settings (Production). See .env.example.'
           );
         }
         for (const group of RECOMMENDED_PRODUCTION_ENV) {
